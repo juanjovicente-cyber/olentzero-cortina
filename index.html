@@ -104,7 +104,7 @@
       </div>
 
       <div class="card">
-        <h2>Registro</h2>
+        <h2>Registro <small>(versión 3)</small></h2>
         <textarea id="log" readonly></textarea>
         <div class="row"><button id="bCopy">Copiar registro</button><small>Si algo falla, copia este texto para poder diagnosticarlo.</small></div>
       </div>
@@ -251,45 +251,100 @@ function setStatus(txt, cls) {
   ui.bPlay.disabled = !on; ui.bTest.disabled = !on; ui.bUp.disabled = !on || uploading;
   ui.bStop.disabled = !player.running; ui.bDisc.disabled = !bt.device;
 }
+const ALT_SERVICES = ['5833ff01-9b8b-5191-6142-22a4536ef123', 0xfff0, 0xffe0, 0xff00, 0xffe5, 0xae00, 0xae30, 0xfee7,
+  '6e400001-b5a3-f393-e0a9-e50e24dcca9e', '0000fff0-0000-1000-8000-00805f9b34fb'];
+function errText(e) {
+  if (e === undefined || e === null) return 'error desconocido';
+  if (typeof e !== 'object') return 'código ' + String(e);
+  const parts = [];
+  if (e.name) parts.push(e.name);
+  if (e.code !== undefined) parts.push('código ' + e.code);
+  if (e.message) parts.push(e.message);
+  return parts.length ? parts.join(' · ') : String(e);
+}
+function withTimeout(p, ms, what) {
+  return Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('tiempo agotado en: ' + what)), ms))]);
+}
 async function pick(all) {
   if (!navigator.bluetooth) { ui.nobt.hidden = false; return; }
+  let d;
   try {
-    const opts = all ? {acceptAllDevices: true, optionalServices: [SERVICE]}
-                     : {filters: [{namePrefix: 'Hello Fairy'}, {services: [SERVICE]}], optionalServices: [SERVICE]};
-    const d = await navigator.bluetooth.requestDevice(opts);
-    if (bt.device && bt.device !== d) { bt.want = false; try { bt.device.gatt.disconnect(); } catch (e) {} }
-    bt.device = d;
-    d.removeEventListener('gattserverdisconnected', onDisconnect);
-    d.addEventListener('gattserverdisconnected', onDisconnect);
-    ui.dev.textContent = '(' + (d.name || 'sin nombre') + ')';
-    bt.want = true;
-    await connect();
+    const opts = all ? {acceptAllDevices: true, optionalServices: [SERVICE].concat(ALT_SERVICES)}
+                     : {filters: [{namePrefix: 'Hello Fairy'}], optionalServices: [SERVICE].concat(ALT_SERVICES)};
+    log('Paso 1: buscando dispositivos…');
+    d = await navigator.bluetooth.requestDevice(opts);
   } catch (e) {
     if (e && e.name === 'NotFoundError') log('No se eligió ningún dispositivo.');
-    else { log('Error al conectar: ' + (e && e.message || e)); setStatus('error al conectar', 'bad'); }
+    else log('Fallo en el paso 1 (elegir dispositivo): ' + errText(e));
+    return;
   }
+  try {
+    if (bt.device && bt.device !== d) { bt.want = false; try { bt.device.gatt.disconnect(); } catch (e) {} }
+    bt.device = d;
+    try { d.removeEventListener('gattserverdisconnected', onDisconnect); } catch (e) {}
+    try { d.addEventListener('gattserverdisconnected', onDisconnect); } catch (e) { log('Aviso: este navegador no avisa de las desconexiones.'); }
+    ui.dev.textContent = '(' + (d.name || 'sin nombre') + ')';
+    log('Elegido: ' + (d.name || 'sin nombre'));
+    bt.want = true;
+    let last;
+    for (let i = 1; i <= 3; i++) {
+      try { await connect(); last = null; break; }
+      catch (e) { last = e; log('Intento ' + i + ' fallido: ' + errText(e)); try { d.gatt.disconnect(); } catch (x) {} await sleep(1500); }
+    }
+    if (last) { setStatus('error al conectar', 'bad'); log('No se pudo conectar. Copia este registro y envíalo.'); }
+  } catch (e) { log('Error inesperado: ' + errText(e)); setStatus('error al conectar', 'bad'); }
+}
+async function listAll(gatt) {
+  /* Recorre todos los servicios accesibles y anota sus canales; devuelve el mejor canal de escritura y de aviso */
+  let best = null, noti = null;
+  if (typeof gatt.getPrimaryServices !== 'function') { log('Este navegador no permite listar servicios.'); return {best, noti}; }
+  let svcs = [];
+  try { svcs = await withTimeout(gatt.getPrimaryServices(), 10000, 'listar servicios'); } catch (e) { log('No se pudieron listar los servicios: ' + errText(e)); }
+  for (const s of svcs) {
+    log('Servicio ' + s.uuid);
+    let chs = [];
+    try { chs = await withTimeout(s.getCharacteristics(), 8000, 'listar canales'); } catch (e) { log('  (sin canales: ' + errText(e) + ')'); }
+    for (const c of chs) {
+      const p = c.properties || {};
+      log('  canal ' + c.uuid + ' [' + ['write','writeWithoutResponse','notify','indicate','read'].filter(k => p[k]).join(', ') + ']');
+      if (!best && (p.writeWithoutResponse || p.write)) best = c;
+      if (!noti && (p.notify || p.indicate)) noti = c;
+    }
+  }
+  return {best, noti};
 }
 async function connect() {
   setStatus('conectando…', 'mid');
-  log('Conectando con ' + (bt.device.name || 'dispositivo') + '…');
-  const gatt = await bt.device.gatt.connect();
-  const svc = await gatt.getPrimaryService(SERVICE);
-  bt.write = await svc.getCharacteristic(WRITE_CHAR);
-  const pr = bt.write.properties;
-  log('Canal de escritura listo (sin respuesta: ' + pr.writeWithoutResponse + ', con respuesta: ' + pr.write + ').');
+  log('Paso 2: abriendo enlace con ' + (bt.device.name || 'dispositivo') + '…');
+  const gatt = await withTimeout(bt.device.gatt.connect(), 20000, 'abrir enlace');
+  log('Paso 3: enlace abierto. Buscando el canal de datos…');
+  let w = null, n = null;
   try {
-    const n = await svc.getCharacteristic(NOTIFY_CHAR);
+    const svc = await withTimeout(gatt.getPrimaryService(SERVICE), 10000, 'buscar servicio');
+    w = await withTimeout(svc.getCharacteristic(WRITE_CHAR), 8000, 'buscar canal de escritura');
+    try { n = await withTimeout(svc.getCharacteristic(NOTIFY_CHAR), 8000, 'buscar canal de avisos'); } catch (e) { log('Aviso: sin canal de respuestas (' + errText(e) + ').'); }
+    log('Canal estándar encontrado.');
+  } catch (e) {
+    log('El canal estándar no está (' + errText(e) + '). Explorando la cortina…');
+    const r = await listAll(gatt); w = r.best; n = r.noti;
+    if (!w) throw new Error('no se encontró ningún canal de escritura en la cortina');
+    log('Se usará el canal ' + w.uuid);
+  }
+  bt.write = w;
+  const pr = w.properties || {};
+  log('Canal de escritura listo (sin respuesta: ' + !!pr.writeWithoutResponse + ', con respuesta: ' + !!pr.write + ').');
+  if (n) try {
     n.addEventListener('characteristicvaluechanged', ev => {
       const v = ev.target.value, b = new Uint8Array(v.buffer, v.byteOffset, v.byteLength);
       let txt = '';
       if (b[0] === 0xAA && b[1] === 0x00) { for (let i = 3; i < b.length - 1 && b[i] >= 32 && b[i] < 127; i++) txt += String.fromCharCode(b[i]); txt = ' (modelo/firmware: ' + txt + ')'; }
       log('← ' + hex(b) + txt);
     });
-    await n.startNotifications();
-  } catch (e) { log('Aviso: no se pudieron activar las respuestas de la cortina (' + e.message + '). Se continúa.'); }
+    await withTimeout(n.startNotifications(), 8000, 'activar respuestas');
+  } catch (e) { log('Aviso: no se pudieron activar las respuestas de la cortina (' + errText(e) + '). Se continúa.'); }
   bt.connected = true; bt.busy = Promise.resolve();
   setStatus('conectada', 'ok'); log('Conectada.');
-  try { await send([frame(0x00)], 200); } catch (e) {}
+  try { await send([frame(0x00)], 200); } catch (e) { log('Aviso: fallo en el primer envío: ' + errText(e)); }
 }
 async function onDisconnect() {
   bt.connected = false; bt.write = null;
@@ -300,7 +355,7 @@ async function onDisconnect() {
     await sleep(Math.min(1000 * i, 5000));
     if (!bt.want || bt.connected) break;
     try { log('Reintento de conexión ' + i + '…'); await connect(); }
-    catch (e) { log('No se pudo reconectar: ' + (e && e.message || e)); }
+    catch (e) { log('No se pudo reconectar: ' + errText(e)); }
   }
   bt.reconnecting = false;
   if (bt.connected) { if (player.running) player.resync(); }
@@ -352,7 +407,7 @@ const player = {
         this.prev = next;
       } catch (e) {
         if (tk !== this.token) break;
-        log('Fallo al enviar: ' + (e && e.message || e)); this.needEnter = true; await sleep(500); continue;
+        log('Fallo al enviar: ' + errText(e)); this.needEnter = true; await sleep(500); continue;
       }
       if (tk !== this.token) break;
       draw(FRAMES[f]); ui.finfo.textContent = 'En la cortina · fotograma ' + (this.pos + 1) + ' de ' + prog.idx.length;
@@ -423,7 +478,7 @@ ui.bTest.addEventListener('click', testCorners);
 ui.bUp.addEventListener('click', upload);
 ui.bCopy.addEventListener('click', async () => { try { await navigator.clipboard.writeText(ui.log.value); } catch (e) { ui.log.select(); document.execCommand('copy'); } });
 if (!navigator.bluetooth) { ui.nobt.hidden = false; ui.bConn.disabled = true; ui.bAll.disabled = true; log('Este navegador no tiene Bluetooth web.'); }
-else log('Listo. Pulsa «Conectar cortina».');
+else log('Versión 3 lista. Pulsa «Conectar cortina».');
 setStatus('sin conectar', 'bad');
 previewLoop();
 </script>
