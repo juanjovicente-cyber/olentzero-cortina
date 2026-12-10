@@ -31,7 +31,6 @@
   progress{width:100%;height:10px}
   details summary{cursor:pointer;color:var(--mut)}
   .warn{background:#3a2a12;border:1px solid #7a5520;color:#ffd9a6;border-radius:10px;padding:10px 12px;margin-top:12px}
-  .warn a{color:inherit;text-decoration:underline}
   small{color:var(--mut)}
 </style>
 </head>
@@ -39,6 +38,7 @@
 <main>
   <h1>Olentzero en la cortina</h1>
   <p>Olentzero, el burro, Mari Domingi y EGUBERRI ON para cortinas Hello Fairy de 20×20 (400 LED).</p>
+  <div id="nobt" class="warn" hidden>Este navegador no tiene Bluetooth web. Ábrela en <b>Chrome o Edge</b> (ordenador o Android). En iPhone y iPad, ábrela con la app gratuita <b>Bluefy</b>; en Safari no funciona.</div>
 
   <div class="grid">
     <div>
@@ -48,22 +48,13 @@
     <div>
       <div class="card">
         <h2><span class="num">1</span>Conectar</h2>
-        <p>Enchufa la cortina, cierra Hello Fairy por completo y deja encendido el Bluetooth del móvil.</p>
+        <p>Enchufa la cortina y cierra la app Hello Fairy del móvil (o apágale el Bluetooth).</p>
         <div class="row">
           <button id="bConn" class="main">Conectar cortina</button>
           <button id="bAll" title="Si la cortina no aparece en la lista">Mostrar todos los dispositivos</button>
           <button id="bDisc" disabled>Desconectar</button>
         </div>
-        <div>Estado: <span id="st" class="st bad" role="status">sin conectar</span> <small id="dev"></small></div>
-        <div id="nobt" class="warn" hidden>
-          <strong id="btReason"></strong>
-          <div id="btHelp" hidden>
-            <p>En iPhone o iPad, abre esta página dentro de Bluefy. En Ajustes → Privacidad y seguridad → Bluetooth, permite el acceso a Bluefy y vuelve a pulsar «Conectar cortina».</p>
-            <a href="bluefy://open?url=https%3A%2F%2Fjuanjovicente-cyber.github.io%2Folentzero-cortina%2F%3Fv%3D4">Abrir en Bluefy</a>
-            <p>También puedes copiar la dirección de esta página y pegarla en la barra de Bluefy. En ordenador o Android, ábrela en Chrome o Edge con Bluetooth.</p>
-          </div>
-        </div>
-        <noscript><p class="warn">Activa JavaScript en el navegador y recarga para usar los controles de la cortina.</p></noscript>
+        <div>Estado: <span id="st" class="st bad">sin conectar</span> <small id="dev"></small></div>
       </div>
 
       <div class="card">
@@ -113,7 +104,7 @@
       </div>
 
       <div class="card">
-        <h2>Registro <small>(versión 4)</small></h2>
+        <h2>Registro <small>(versión 5)</small></h2>
         <textarea id="log" readonly></textarea>
         <div class="row"><button id="bCopy">Copiar registro</button><small>Si algo falla, copia este texto para poder diagnosticarlo.</small></div>
       </div>
@@ -260,8 +251,10 @@ function setStatus(txt, cls) {
   ui.bPlay.disabled = !on; ui.bTest.disabled = !on; ui.bUp.disabled = !on || uploading;
   ui.bStop.disabled = !player.running; ui.bDisc.disabled = !bt.device;
 }
-const ALT_SERVICES = ['5833ff01-9b8b-5191-6142-22a4536ef123', 0xfff0, 0xffe0, 0xff00, 0xffe5, 0xae00, 0xae30, 0xfee7,
-  '6e400001-b5a3-f393-e0a9-e50e24dcca9e', '0000fff0-0000-1000-8000-00805f9b34fb'];
+const u16 = h => '0000' + h + '-0000-1000-8000-00805f9b34fb';
+/* Solo UUID completos en texto: Bluefy rechaza la lista (código 2) si hay números cortos */
+const ALT_SERVICES = ['5833ff01-9b8b-5191-6142-22a4536ef123', u16('fff0'), u16('ffe0'), u16('ff00'), u16('ffe5'), u16('ae00'), u16('ae30'),
+  '6e400001-b5a3-f393-e0a9-e50e24dcca9e'];
 function errText(e) {
   if (e === undefined || e === null) return 'error desconocido';
   if (typeof e !== 'object') return 'código ' + String(e);
@@ -275,30 +268,27 @@ function withTimeout(p, ms, what) {
   return Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('tiempo agotado en: ' + what)), ms))]);
 }
 async function pick(all) {
-  if (!checkBluetoothAccess()) {
-    setStatus('selector de dispositivos no disponible', 'bad');
-    log($('btReason').textContent);
-    return;
-  }
+  if (!navigator.bluetooth) { ui.nobt.hidden = false; log('Este navegador no tiene Bluetooth web. En iPhone, abre la página dentro de Bluefy.'); return; }
+  ui.nobt.hidden = true;
   let d;
-  try {
-    const opts = all ? {acceptAllDevices: true, optionalServices: [SERVICE].concat(ALT_SERVICES)}
-                     : {filters: [{namePrefix: 'Hello Fairy'}], optionalServices: [SERVICE].concat(ALT_SERVICES)};
-    setStatus('elige la cortina en la lista', 'mid');
-    log('Paso 1: abriendo el selector de dispositivos…');
-    d = await navigator.bluetooth.requestDevice(opts);
-  } catch (e) {
-    const name = e && e.name;
-    const denied = name === 'NotAllowedError' || name === 'SecurityError';
-    let message = 'El navegador no ha podido abrir la lista. ' + errText(e);
-    if (name === 'NotFoundError') {
-      message = all ? 'No se ha seleccionado un dispositivo. Acerca la cortina encendida, cierra Hello Fairy y vuelve a buscar.' : 'No se ha seleccionado la cortina. Pulsa «Mostrar todos los dispositivos» si no aparecía por su nombre.';
-    } else if (denied) {
-      message = 'El navegador ha denegado la selección. Comprueba el permiso de Bluetooth y vuelve a pulsar.';
+  const byName = {filters: [{namePrefix: 'Hello Fairy'}], optionalServices: [SERVICE]};
+  const everything = {acceptAllDevices: true, optionalServices: [SERVICE]};
+  const tries = all ? [everything, {acceptAllDevices: true, optionalServices: [SERVICE].concat(ALT_SERVICES)}, {acceptAllDevices: true}]
+                    : [byName, everything, {acceptAllDevices: true}];
+  for (let i = 0; i < tries.length && !d; i++) {
+    try {
+      log('Paso 1: abriendo la lista de dispositivos' + (i ? ' (modo alternativo ' + i + ')' : '') + '…');
+      d = await navigator.bluetooth.requestDevice(tries[i]);
+    } catch (e) {
+      const txt = errText(e);
+      if (e && (e.name === 'NotFoundError' || /cancel/i.test(txt))) { log('No se eligió ningún dispositivo.'); return; }
+      log('La lista no se abrió: ' + txt);
+      await sleep(1300);
     }
-    showBluetoothMessage(message, name !== 'NotFoundError');
-    setStatus(bt.connected ? 'conectada' : 'sin selección', bt.connected ? 'ok' : 'bad');
-    log('Paso 1: ' + errText(e) + ' · ' + message);
+  }
+  if (!d) {
+    setStatus('sin lista de dispositivos', 'bad');
+    log('No se pudo abrir la lista. Comprueba: 1) Ajustes > Privacidad y seguridad > Bluetooth > Bluefy activado; 2) Bluetooth del iPhone encendido; 3) cierra Bluefy del todo, ábrelo otra vez y reintenta.');
     return;
   }
   try {
@@ -492,18 +482,6 @@ async function upload() {
 }
 
 /* ---------- Botones ---------- */
-function showBluetoothMessage(message, showHelp) {
-  $('btReason').textContent = message;
-  $('btHelp').hidden = !showHelp;
-  ui.nobt.hidden = !message;
-}
-
-function checkBluetoothAccess() {
-  const ready = !!navigator.bluetooth && typeof navigator.bluetooth.requestDevice === 'function';
-  showBluetoothMessage(ready ? '' : 'Esta página todavía no tiene acceso al selector Bluetooth.', !ready);
-  return ready;
-}
-
 ui.bConn.addEventListener('click', () => pick(false));
 ui.bAll.addEventListener('click', () => pick(true));
 ui.bDisc.addEventListener('click', () => { bt.want = false; if (player.running) player.stop(); try { bt.device && bt.device.gatt.disconnect(); } catch (e) {} log('Desconexión pedida.'); });
@@ -512,8 +490,7 @@ ui.bStop.addEventListener('click', () => { player.stop(); log('Parado.'); });
 ui.bTest.addEventListener('click', testCorners);
 ui.bUp.addEventListener('click', upload);
 ui.bCopy.addEventListener('click', async () => { try { await navigator.clipboard.writeText(ui.log.value); } catch (e) { ui.log.select(); document.execCommand('copy'); } });
-log('Versión 4 lista. Pulsa «Conectar cortina».');
-if (!checkBluetoothAccess()) log($('btReason').textContent);
+log('Versión 5 lista. Bluetooth web ' + (navigator.bluetooth ? 'disponible' : 'no detectado todavía') + '. Pulsa «Conectar cortina».');
 setStatus('sin conectar', 'bad');
 previewLoop();
 </script>
