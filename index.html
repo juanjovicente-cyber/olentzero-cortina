@@ -37,6 +37,7 @@
   #sel{width:100%;display:block;margin-top:4px}
   html,body{overflow-x:hidden}
   input[type=range]{max-width:55vw}
+  input[type=time]{font:inherit;background:#2a2f38;color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:4px 6px}
 </style>
 </head>
 <body>
@@ -74,8 +75,9 @@
         <div class="row"><small id="act"></small></div>
         <div class="row"><label>Velocidad de la animación <input id="spd" type="range" min="1" max="100" value="88"> <span id="spdv"></span></label></div>
         <div class="row"><label>Brillo <input id="bri" type="range" min="10" max="100" value="100"> <span id="briv"></span></label></div>
+        <div class="row"><label><input type="checkbox" id="sch"> Horario: encendida de <input type="time" id="ton" value="18:00"> a <input type="time" id="toff" value="08:00"></label></div>
         <div class="row"><label>Segundos por escena <input id="hold" type="range" min="8" max="120" value="25"> <span id="holdv"></span></label></div>
-        <p><small><b>Resumen grabado</b> y las escenas sueltas quedan en la memoria de la cortina: siguen solas aunque cierres la página y apagues el móvil. El <b>espectáculo completo</b> necesita esta página abierta. Las <b>pruebas</b> de 16, 24 y 48 imágenes intentan grabar más de las 8 que permite la app oficial: son experimentales y puede que tu cortina no las admita.</small></p>
+        <p><small><b>Resumen grabado</b> y las escenas sueltas quedan en la memoria de la cortina: siguen solas aunque cierres la página y apagues el móvil. El <b>espectáculo completo</b> necesita esta página abierta; el <b>horario</b> solo actúa en ese modo.</small></p>
       </div>
 
       <div class="card">
@@ -97,7 +99,7 @@
       </div>
 
       <div class="card">
-        <h2>Registro <small>(versión 8)</small></h2>
+        <h2>Registro <small>(versión 9)</small></h2>
         <textarea id="log" readonly></textarea>
         <div class="row"><button id="bCopy">Copiar registro</button><small>Si algo falla, copia este texto para poder diagnosticarlo.</small></div>
       </div>
@@ -126,9 +128,6 @@ const CHOICES = [
   {name: "Espectáculo completo (6 escenas, móvil abierto)", show: true}]
   .concat(SCENES.map((s, i) => ({name: "Escena " + (i + 1) + " · " + s.name, frames: s.idx, label: s.name})))
   .concat([
-    {name: "Prueba · 16 imágenes grabadas", frames: [5, 9, 10, 22, 34, 43, 46, 67, 74, 79, 84, 95, 104, 158, 168, 179], label: "Prueba de 16 imágenes", exp: true},
-    {name: "Prueba · 24 imágenes grabadas", frames: ALL48.filter((f, i) => i % 2 === 1), label: "Prueba de 24 imágenes", exp: true},
-    {name: "Prueba · 48 imágenes (todo grabado)", frames: ALL48, label: "Prueba de 48 imágenes", exp: true},
     {name: "Imagen fija · cartel EGUBERRI ON", still: 179}, {name: "Imagen fija · Olentzero", still: 9}, {name: "Imagen fija · Mari Domingi", still: 68}, {name: "Imagen fija · el burro", still: 40}]);
 
 /* ---------- Protocolo Hello Fairy (cortinas 20x20 «tipo 3») ---------- */
@@ -195,7 +194,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 /* ---------- Interfaz ---------- */
 const $ = id => document.getElementById(id);
 const ui = {};
-['cv','finfo','bConn','bAll','bDisc','st','dev','sel','bPlay','bStop','bTest','spd','spdv','bri','briv','hold','holdv','pg','act','gap','gapv','per','noack','fx','fy','rowo','serp','log','bCopy','nobt'].forEach(k => ui[k] = $(k));
+['cv','finfo','bConn','bAll','bDisc','st','dev','sel','bPlay','bStop','bTest','spd','spdv','bri','briv','hold','holdv','sch','ton','toff','pg','act','gap','gapv','per','noack','fx','fy','rowo','serp','log','bCopy','nobt'].forEach(k => ui[k] = $(k));
 const logLines = [];
 function log(msg) {
   const t = new Date().toTimeString().slice(0, 8);
@@ -206,9 +205,9 @@ function log(msg) {
 CHOICES.forEach((p, i) => ui.sel.add(new Option(p.name, i)));
 const layout = () => ({fx: ui.fx.checked, fy: ui.fy.checked, row: ui.rowo.checked, serp: ui.serp.checked});
 const opts = () => ({bri: +ui.bri.value, spd: +ui.spd.value, gap: +ui.gap.value, per: +ui.per.value, lay: layout()});
-const SETTINGS = ['spd','bri','hold','gap','per','noack','fx','fy','rowo','serp'];
-function saveSettings() { try { const o = {}; SETTINGS.forEach(k => o[k] = ui[k].type === 'checkbox' ? ui[k].checked : ui[k].value); localStorage.setItem('olentzero-cortina-6', JSON.stringify(o)); } catch (e) {} }
-function loadSettings() { try { const o = JSON.parse(localStorage.getItem('olentzero-cortina-6') || '{}'); SETTINGS.forEach(k => { if (k in o) { if (ui[k].type === 'checkbox') ui[k].checked = o[k]; else ui[k].value = o[k]; } }); } catch (e) {} }
+const SETTINGS = ['spd','bri','hold','sch','ton','toff','gap','per','noack','fx','fy','rowo','serp'];
+function saveSettings() { try { const o = {}; SETTINGS.forEach(k => o[k] = ui[k].type === 'checkbox' ? ui[k].checked : ui[k].value); localStorage.setItem('olentzero-cortina-9', JSON.stringify(o)); } catch (e) {} }
+function loadSettings() { try { const o = JSON.parse(localStorage.getItem('olentzero-cortina-9') || '{}'); SETTINGS.forEach(k => { if (k in o) { if (ui[k].type === 'checkbox') ui[k].checked = o[k]; else ui[k].value = o[k]; } }); } catch (e) {} }
 const frameMs = () => 38.5 * (101 - +ui.spd.value);
 function showVals() {
   ui.spdv.textContent = ui.spd.value + ' (≈ ' + (frameMs() / 1000).toFixed(1).replace('.', ',') + ' s por imagen)';
@@ -330,7 +329,7 @@ async function listAll(gatt) {
 }
 async function connect() {
   setStatus('conectando…', 'mid');
-  log('Paso 2: abriendo enlace con ' + (bt.device.name || 'dispositivo') + '…');
+  if (!bt.reconnecting) log('Paso 2: abriendo enlace con ' + (bt.device.name || 'dispositivo') + '…');
   const gatt = await withTimeout(bt.device.gatt.connect(), 20000, 'abrir enlace');
   log('Paso 3: enlace abierto. Buscando el canal de datos…');
   let w = null, n = null;
@@ -371,14 +370,14 @@ async function onDisconnect() {
   setStatus('desconectada', 'bad'); log('La cortina se ha desconectado.');
   if (!bt.want || bt.reconnecting) return;
   bt.reconnecting = true;
-  for (let i = 1; i <= 8 && bt.want && !bt.connected; i++) {
-    await sleep(Math.min(1000 * i, 5000));
+  for (let i = 1; bt.want && !bt.connected; i++) {
+    await sleep(Math.min(1000 * i, 15000));
     if (!bt.want || bt.connected) break;
-    try { log('Reintento de conexión ' + i + '…'); await connect(); }
-    catch (e) { log('No se pudo reconectar: ' + errText(e)); try { bt.device.gatt.disconnect(); } catch (x) {} }
+    const say = i <= 3 || i % 20 === 0;
+    try { if (say) log('Reintento de conexión ' + i + '…'); await connect(); }
+    catch (e) { if (say) log('No se pudo reconectar: ' + errText(e)); try { bt.device.gatt.disconnect(); } catch (x) {} setStatus('reconectando…', 'mid'); }
   }
   bt.reconnecting = false;
-  if (!bt.connected && bt.want) { setStatus('desconectada', 'bad'); log('No se ha podido reconectar. Desenchufa la cortina un minuto, vuelve a enchufarla y pulsa «Conectar cortina».'); }
 }
 async function writeOne(data) {
   if (!bt.write || !bt.connected) throw new Error('la cortina no está conectada');
@@ -419,7 +418,7 @@ async function sendSeq(seq, tk, onProg) {
 }
 
 /* ---------- Trabajos: imagen fija, escena o espectáculo completo ---------- */
-const job = {running: false, token: 0};
+const job = {running: false, token: 0, show: false};
 function progress(v) { ui.pg.hidden = v === null; if (v !== null) ui.pg.value = v; }
 async function waitConnected(tk) { while (!bt.connected) { if (tk !== job.token) throw new Error('cancelado'); await sleep(400); } }
 async function sendAnim(name, idx, tk) {
@@ -449,29 +448,66 @@ async function run(fn) {
   }
   if (tk === job.token) { job.running = false; progress(null); setStatus(); }
 }
+/* Horario: ¿toca estar encendida ahora? */
+function mins(v) { const m = /^(\d+):(\d+)/.exec(v || ''); return m ? (+m[1]) * 60 + (+m[2]) : null; }
+function activeNow(d) {
+  if (!ui.sch.checked) return true;
+  const on = mins(ui.ton.value), off = mins(ui.toff.value);
+  if (on === null || off === null || on === off) return true;
+  d = d || new Date(); const now = d.getHours() * 60 + d.getMinutes();
+  return on < off ? (now >= on && now < off) : (now >= on || now < off);
+}
+const BLACK = new Uint8Array(N).fill(OFF);
+async function curtainOff(tk) {
+  log('Horario: toca apagar. Se envía imagen en negro y orden de apagado.');
+  await sendSeq(stillSequence(BLACK, opts()), tk);
+  await sendSeq([[frame(0x02, [0]), 300]], tk);
+}
+async function curtainOn(tk) { log('Horario: toca encender.'); await sendSeq([[frame(0x02, [1]), 800]], tk); }
+let wake = null;
+async function keepAwake(on) {
+  try {
+    if (on && navigator.wakeLock && !wake) { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => { wake = null; }); }
+    if (!on && wake) { await wake.release(); wake = null; }
+  } catch (e) { wake = null; }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && job.running && job.show) keepAwake(true); });
 function play() {
   const c = CHOICES[+ui.sel.value];
   if (c.still !== undefined) return run(async tk => { await sendStill(FRAMES[c.still], tk, 'imagen fija'); draw(FRAMES[c.still]); ui.act.textContent = 'Imagen enviada. Se queda en la cortina.'; });
   if (c.frames) return run(async tk => {
-    if (c.exp) log('AVISO: prueba experimental con ' + c.frames.length + ' imágenes. La app oficial solo graba 8; puede que la cortina no admita más.');
     await sendAnim(c.label, c.frames, tk);
     ui.act.textContent = 'Grabado en la cortina (' + c.frames.length + ' imágenes). Sigue sola aunque cierres la página.';
   });
   return run(async tk => {
-    log('Espectáculo completo en marcha.');
-    for (let i = 0; ; i = (i + 1) % SCENES.length) {
+    log('Espectáculo completo en marcha.' + (ui.sch.checked ? ' Horario: de ' + ui.ton.value + ' a ' + ui.toff.value + '.' : ''));
+    job.show = true; keepAwake(true);
+    let asleep = false, i = 0;
+    for (;;) {
+      if (tk !== job.token) throw new Error('cancelado');
       await waitConnected(tk);
-      try { await sendScene(i, tk); }
-      catch (e) { if (/cancelado/.test(String(e && e.message))) throw e; log('Fallo en la escena ' + (i + 1) + ': ' + errText(e) + '. Se reintenta.'); progress(null); await sleep(2000); i = (i + SCENES.length - 1) % SCENES.length; continue; }
-      for (let s = +ui.hold.value; s > 0; s--) {
+      try {
+        if (!activeNow()) {
+          if (!asleep) { await curtainOff(tk); asleep = true; pvScene = null; clearTimeout(pvTimer); draw(BLACK); }
+          ui.act.textContent = 'Apagada por horario. Se encenderá a las ' + ui.ton.value + '.';
+          await sleep(20000); continue;
+        }
+        if (asleep) { await curtainOn(tk); asleep = false; i = 0; }
+        await sendScene(i, tk);
+      } catch (e) {
+        if (/cancelado/.test(String(e && e.message))) throw e;
+        log('Fallo en el envío: ' + errText(e) + '. Se reintenta.'); progress(null); asleep = false; await sleep(3000); continue;
+      }
+      for (let s = +ui.hold.value; s > 0 && activeNow(); s--) {
         if (tk !== job.token) throw new Error('cancelado');
         ui.act.textContent = 'En la cortina: escena ' + (i + 1) + ' de ' + SCENES.length + ' · ' + SCENES[i].name + ' (siguiente en ' + s + ' s)';
         await sleep(1000);
       }
+      i = (i + 1) % SCENES.length;
     }
   });
 }
-function stop() { job.token++; job.running = false; progress(null); pvScene = null; ui.act.textContent = 'Parado. La cortina se queda con lo último que recibió.'; setStatus(); log('Parado.'); }
+function stop() { job.token++; job.running = false; job.show = false; keepAwake(false); progress(null); pvScene = null; ui.act.textContent = 'Parado. La cortina se queda con lo último que recibió.'; setStatus(); log('Parado.'); }
 function testCorners() {
   const pic = new Uint8Array(N).fill(OFF);
   const put = (x, y, c) => { for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) pic[(y + dy) * W + x + dx] = c; };
@@ -488,7 +524,7 @@ ui.bPlay.addEventListener('click', play);
 ui.bStop.addEventListener('click', stop);
 ui.bTest.addEventListener('click', testCorners);
 ui.bCopy.addEventListener('click', async () => { try { await navigator.clipboard.writeText(ui.log.value); } catch (e) { ui.log.select(); document.execCommand('copy'); } });
-log('Versión 8 lista. Bluetooth web ' + (navigator.bluetooth ? 'disponible' : 'no detectado todavía') + '. Pulsa «Conectar cortina».');
+log('Versión 9 lista. Bluetooth web ' + (navigator.bluetooth ? 'disponible' : 'no detectado todavía') + '. Pulsa «Conectar cortina».');
 setStatus('sin conectar', 'bad');
 previewLoop();
 </script>
