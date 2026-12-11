@@ -97,7 +97,7 @@
       </div>
 
       <div class="card">
-        <h2>Registro <small>(versión 6)</small></h2>
+        <h2>Registro <small>(versión 7)</small></h2>
         <textarea id="log" readonly></textarea>
         <div class="row"><button id="bCopy">Copiar registro</button><small>Si algo falla, copia este texto para poder diagnosticarlo.</small></div>
       </div>
@@ -378,20 +378,29 @@ async function writeOne(data) {
   if (!bt.write || !bt.connected) throw new Error('la cortina no está conectada');
   const c = bt.write, pr = c.properties || {};
   const canNoResp = typeof c.writeValueWithoutResponse === 'function', canResp = typeof c.writeValueWithResponse === 'function';
+  const noResp = () => canNoResp ? c.writeValueWithoutResponse(data) : c.writeValue(data);
+  const withResp = () => canResp ? c.writeValueWithResponse(data) : c.writeValue(data);
   /* Los envíos grandes van con confirmación (admite hasta 512 bytes); los cortos, sin ella */
-  const wantAck = data.length > 20 ? !ui.noack.checked : false;
-  if (wantAck && pr.write && canResp) {
-    try { return await c.writeValueWithResponse(data); }
+  const big = data.length > 20;
+  if (big && !ui.noack.checked && pr.write) {
+    try { return await withResp(); }
     catch (e) {
-      log('El envío con confirmación de ' + data.length + ' bytes falló (' + errText(e) + '). Se prueba sin confirmación a partir de ahora.');
+      log('El envío con confirmación de ' + data.length + ' bytes falló (' + errText(e) + '). Este bloque y los siguientes van sin confirmación.');
       ui.noack.checked = true; saveSettings();
       if (!bt.connected) throw e;
+      return noResp();                      // el mismo bloque, ahora en el otro modo
     }
   }
-  if (!wantAck && canNoResp && (pr.writeWithoutResponse || !pr.write)) return c.writeValueWithoutResponse(data);
-  if (canResp && pr.write) return c.writeValueWithResponse(data);
-  if (canNoResp) return c.writeValueWithoutResponse(data);
-  return c.writeValue(data);
+  if (pr.writeWithoutResponse || !pr.write) {
+    try { return await noResp(); }
+    catch (e) {
+      if (!big || !pr.write || !bt.connected) throw e;
+      log('El envío sin confirmación de ' + data.length + ' bytes falló (' + errText(e) + '). Se prueba con confirmación.');
+      ui.noack.checked = false; saveSettings();
+      return withResp();
+    }
+  }
+  return withResp();
 }
 /* Envía una secuencia [paquete, pausa]; se puede cancelar con el testigo */
 async function sendSeq(seq, tk, onProg) {
@@ -468,7 +477,7 @@ ui.bPlay.addEventListener('click', play);
 ui.bStop.addEventListener('click', stop);
 ui.bTest.addEventListener('click', testCorners);
 ui.bCopy.addEventListener('click', async () => { try { await navigator.clipboard.writeText(ui.log.value); } catch (e) { ui.log.select(); document.execCommand('copy'); } });
-log('Versión 6 lista. Bluetooth web ' + (navigator.bluetooth ? 'disponible' : 'no detectado todavía') + '. Pulsa «Conectar cortina».');
+log('Versión 7 lista. Bluetooth web ' + (navigator.bluetooth ? 'disponible' : 'no detectado todavía') + '. Pulsa «Conectar cortina».');
 setStatus('sin conectar', 'bad');
 previewLoop();
 </script>
