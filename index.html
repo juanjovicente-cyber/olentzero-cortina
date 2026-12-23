@@ -42,8 +42,8 @@
   .version{font-size:.77rem;letter-spacing:.03em;vertical-align:middle;border:1px solid #975322;border-radius:20px;padding:3px 8px;color:#ffad6b;background:#332319}
   .grid>div,.card,.grid .row{min-width:0}
   .picker{display:block;width:100%}
-  .modes{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:0 0 10px}
-  .modes button{font-size:.94rem;font-weight:600;padding:9px 3px}
+  .modes{display:grid;grid-template-columns:1.55fr 1fr 1fr;gap:6px;margin:0 0 10px}
+  .modes button{font-size:.9rem;line-height:1.18;min-height:44px;font-weight:600;padding:9px 3px}
   .modes button[aria-pressed="true"]{background:#402916;color:#ffb372;border-color:#ff8a2a}
   .viewer{min-width:0;position:sticky;top:10px}
   .caption{display:flex;align-items:center;justify-content:space-between;margin-top:8px;gap:4px;min-height:60px}
@@ -59,8 +59,8 @@
 </head>
 <body>
 <main>
-  <h1>Olentzero en la cortina <small class="version">v14</small></h1>
-  <p>Hello Fairy · 20 × 20 LED · 23 escenas con 6 bromas de Olentzero</p>
+  <h1>Olentzero en la cortina <small class="version">v15</small></h1>
+  <p>Hello Fairy · 20 × 20 LED · 25 escenas · 6 bromas y las 12 campanadas de 2027</p>
   <div id="nobt" class="warn" hidden>Este navegador no tiene Bluetooth web. Ábrela en <b>Chrome o Edge</b> (ordenador o Android). En iPhone y iPad, ábrela con la app gratuita <b>Bluefy</b>; en Safari no funciona.</div>
 
   <div class="grid">
@@ -69,6 +69,7 @@
         <div class="modes">
           <button type="button" id="mix" aria-pressed="true">Espectáculo completo</button>
           <button type="button" id="jokes" aria-pressed="false">Solo bromas</button>
+          <button type="button" id="year" aria-pressed="false">Final 2027</button>
         </div>
         <canvas id="cv" width="600" height="600" aria-labelledby="previewTitle"></canvas>
         <div class="caption">
@@ -82,6 +83,8 @@
           </div>
         </div>
         <label class="fastLine"><input type="checkbox" id="fast" checked> Vista rápida solo en pantalla</label>
+        <label class="fastLine"><input type="checkbox" id="sound"> Sonido de campanadas en este dispositivo</label>
+        <p id="onceNote" hidden><small>Al pulsar «Enviar», este pase empieza al momento, sin horario. Deja la página abierta hasta el último toque o cartel.</small></p>
       </section>
     </div>
     <div>
@@ -134,7 +137,7 @@
       </div>
 
       <div class="card">
-        <h2>Registro <small>(versión 14)</small></h2>
+        <h2>Registro <small>(versión 15)</small></h2>
         <textarea id="log" readonly></textarea>
         <div class="row"><button id="bCopy">Copiar registro</button><small>Si algo falla, copia este texto para poder diagnosticarlo.</small></div>
       </div>
@@ -391,6 +394,109 @@ const JOKES = (() => {
   ];
 })();
 
+/* Fin de año. Tipografía dibujada en la cuadrícula real de 20 × 20.
+   Las doce campanadas se transmiten una a una. No necesitan 12 ranuras. */
+const YEAR = (() => {
+  const red=0, gold=24, amber=14, lemon=29, green=63, ice=94, white=WHITE;
+  const font={
+    U:['#..#','#..#','#..#','.##.'], T:['###','.#.','.#.','.#.'],
+    r:['###.','#..#','###.','#..#'], e:['###','##.','#..','###'],
+    B:['##.','#.#','##.','#.#','##.'], E:['###','#..','##.','#..','###'],
+    R:['###.','#..#','###.','#.#.','#..#'], i:['#','#','#','#','#'], I:['###','.#.','.#.','.#.','###'],
+    O:['####','#..#','####'], N:['##..#','#.#.#','#..##'],
+    F:['###','#..','##.','#..','#..'], L:['#..','#..','#..','#..','###'],
+    Z:['###','..#','.#.','#..','###'],
+    0:['.##.','#..#','#..#','#..#','.##.'], 1:['.#.','##.','.#.','.#.','###'],
+    2:['###.','...#','.##.','#...','####'], 3:['###.','...#','.##.','...#','###.'],
+    4:['#..#','#..#','####','...#','...#'], 5:['####','#...','###.','...#','###.'],
+    6:['.###','#...','###.','#..#','.##.'], 7:['####','...#','..#.','.#..','.#..'],
+    8:['.##.','#..#','.##.','#..#','.##.'], 9:['.##.','#..#','.###','...#','###.']
+  };
+  let pic;
+  function put(x,y,c) {
+    if (x>=0 && x<W && y>=0 && y<H) pic[y*W+x]=c;
+  }
+  function textLine(str,y,color,glint=-8) {
+    const letters=Array.from(str,ch=>font[ch]);
+    const width=letters.reduce((w,rows)=>w+rows[0].length+1,-1);
+    let x=Math.floor((W-width)/2);
+    for(const rows of letters) {
+      rows.forEach((row,j)=>{
+        for(let i=0;i<row.length;i++) if(row[i]==='#')
+          put(x+i,y+j,Math.abs(x+i-glint)<=0.5?white:color);
+      });
+      x+=rows[0].length+1;
+    }
+  }
+  function star(x,y,phase,c) {
+    put(x,y,phase===2?white:c);
+    if(phase===2) for(const d of [-1,1]) { put(x+d,y,c); put(x,y+d,c); }
+    if(phase===3) for(const d of [-1,1]) { put(x+d,y+d,c); put(x+d,y-d,c); }
+  }
+  function basque(i) {
+    textLine('UrTe',0,green);
+    textLine('BERRi',5,white);
+    textLine('ON',11,red);
+    textLine('2027',15,gold,3*i-1);
+    star(2,12,i%4,lemon);
+    star(17,12,(i+2)%4,lemon);
+  }
+  function spanish(i) {
+    textLine('FELIZ',4,white);
+    textLine('2027',11,gold,3*i-1);
+    for(let j=0;j<3;j++) {
+      const x=[2,9,17][j];
+      star(x,1,(i+j)%4,[red,green,ice][j]);
+      star(19-x,18,(i+2+j)%4,[green,ice,red][j]);
+    }
+    for(let x=1;x<20;x+=2) put(x,9,(x+2*i)%8<4?red:green);
+  }
+  function chime(i) {
+    // Reflejar todo el dibujo alterna la inclinación y el golpe del badajo.
+    const flip=i%2===1;
+    const px=(x,y,c)=>put(flip?19-x:x,y,c);
+    const colors={a:amber, g:gold, w:white, y:lemon, r:red};
+    const art=[
+      '.........rr..rr.....',
+      '.........rrrrrr.....',
+      '..........rr.r......',
+      '........agggg.......',
+      '.......agyywwg......',
+      '......aggyyywwg.....',
+      '......aggyyywyg.....',
+      '.....agggyywyg......',
+      '....agggyyyyyg......',
+      '...agggyyyyyyg......',
+      '..ggggggggggggg.....',
+      '..aaaaaaaaaaaaa.....',
+      '....ggg.............',
+      '.....g..............'
+    ];
+    for(let x=10;x<=13;x++) px(x,10,gold);
+    art.forEach((row,y)=>Array.from(row,(p,x)=>{if(colors[p]!==undefined) px(x,y+(y>=10&&x>=10?1:0),colors[p]);}));
+    for(const [x,y] of [[1,3],[2,4],[3,5],[0,7],[1,7],[2,7],[17,5],[18,4],[17,8],[18,8],[19,8]]) px(x,y,ice);
+    textLine(String(i+1),15,white);
+    // Una luz de la corona inferior por cada toque.
+    for(let k=0;k<12;k++) {
+      const x=k<6?1+k%3:16+k%3, y=16+2*(Math.floor(k/3)%2);
+      put(x,y,k<=i?(k===i?white:gold):OFF);
+    }
+  }
+  function scene(name,count,paint,bells=false) {
+    const idx=Array.from({length:count},(_,i)=>{
+      pic=new Uint8Array(N).fill(OFF);
+      paint(i);
+      return FRAMES.push(pic)-1;
+    });
+    return {name,idx,bells};
+  }
+  return [
+    scene('URTE BERRI ON 2027',8,basque),
+    scene('Las doce campanadas',12,chime,true),
+    scene('FELIZ 2027',8,spanish)
+  ];
+})();
+
 const SCENES = [
   {name: "Olentzero", idx: [2,5,8,9,10,13,22,25]},
   JOKES[0],
@@ -414,16 +520,21 @@ const SCENES = [
   {name: "Árbol de Gernika", idx: seq8(284)},
   {name: "Sokatira", idx: seq8(292)},
   JOKES[5],
-  {name: "Cartel EGUBERRI ON", idx: [162,164,166,168,170,173,176,179]},
+  ...YEAR,
 ];
 const reel = list => list.reduce((a,s)=>a.concat(s.idx),[]);
 const CHOICES = [
   {name: "Espectáculo completo (" + SCENES.length + " escenas, móvil abierto)", list: SCENES, reel: reel(SCENES), label:"Espectáculo completo"},
   {name: "Solo bromas (" + JOKES.length + " escenas, móvil abierto)", list: JOKES, reel: reel(JOKES), label:"Solo bromas"},
-  {name: "★ Resumen grabado · 8 imágenes (sin móvil)", frames: [9, 40, 68, 183, 214, 220, 230, 179], label: "Resumen de 8 imágenes"}]
-  .concat(SCENES.map((s, i) => ({name: "Escena " + (i + 1) + " · " + s.name, frames: s.idx, label: s.name})))
+  {name: "Final 2027 · un pase (móvil abierto)", list: YEAR, reel: reel(YEAR), once:true, label:"Final 2027"},
+  {name: "★ Resumen grabado · 8 imágenes (sin móvil)", frames: [9, 40, 68, 183, 214, 220, 230, YEAR[2].idx[0]], label: "Resumen de 8 imágenes"}]
+  .concat(SCENES.map((s, i) => {
+    const name="Escena " + (i + 1) + " · " + s.name;
+    return s.bells ? {name:name+" (móvil abierto)", list:[s], reel:s.idx, label:s.name, once:true, chimesOnly:true}
+                   : {name, frames:s.idx, label:s.name};
+  }))
   .concat([{name: "Extra · Árbol de Navidad", frames: seq8(188), label: "Árbol de Navidad"}, {name: "Extra · Muñeco de nieve", frames: seq8(196), label: "Muñeco de nieve"}, {name: "Extra · Fuegos artificiales", frames: seq8(204), label: "Fuegos artificiales"}])
-  .concat([{name: "Imagen fija · cartel EGUBERRI ON", still: 179}, {name: "Imagen fija · ZORIONAK", still: 183}, {name: "Imagen fija · lauburu", still: 214}, {name: "Imagen fija · Puente Colgante", still: 262}, {name: "Imagen fija · trainera", still: 252}, {name: "Imagen fija · San Mamés", still: 268}, {name: "Imagen fija · Árbol de Gernika", still: 284}, {name: "Imagen fija · baserri", still: 220},
+  .concat([{name: "Imagen fija · URTE BERRI ON 2027", still: YEAR[0].idx[0]}, {name: "Imagen fija · FELIZ 2027", still: YEAR[2].idx[0]}, {name: "Imagen fija · ZORIONAK", still: 183}, {name: "Imagen fija · lauburu", still: 214}, {name: "Imagen fija · Puente Colgante", still: 262}, {name: "Imagen fija · trainera", still: 252}, {name: "Imagen fija · San Mamés", still: 268}, {name: "Imagen fija · Árbol de Gernika", still: 284}, {name: "Imagen fija · baserri", still: 220},
     {name: "Imagen fija · Olentzero", still: 9}, {name: "Imagen fija · Mari Domingi", still: 68}, {name: "Imagen fija · el burro", still: 40}]);
 
 /* ---------- Protocolo Hello Fairy (cortinas 20x20 «tipo 3») ---------- */
@@ -473,6 +584,7 @@ function stillSequence(pic, o) {
 }
 /* Secuencia para una animación de varias imágenes (ranuras 1..n) */
 function animSequence(pics, o) {
+  if (pics.length>8) throw new RangeError('La cortina admite ocho imágenes por animación.');
   const ub = o.hide ? 0 : o.bri;                 // brillo mientras se cargan las imágenes
   const s = [[d0(5, ub, o.spd, 7), 40]];
   pics.forEach((pic, i) => {
@@ -526,9 +638,47 @@ function draw(pic) {
 }
 let pvI = 0, pvTimer = 0, pvScene = null;
 const previewUI = {
-  title:$('previewTitle'), mix:$('mix'), jokes:$('jokes'), fast:$('fast'),
-  prev:$('prevScene'), next:$('nextScene'), nav:$('previewNav')
+  title:$('previewTitle'), mix:$('mix'), jokes:$('jokes'), year:$('year'), fast:$('fast'),
+  prev:$('prevScene'), next:$('nextScene'), nav:$('previewNav'), sound:$('sound')
 };
+
+// El audio es local y solo se habilita mediante una pulsación del usuario.
+let bellAudio=null;
+async function enableSound() {
+  if (!previewUI.sound.checked) {
+    if (bellAudio) { bellAudio.close().catch(()=>{}); bellAudio=null; }
+    return;
+  }
+  try {
+    const Audio=window.AudioContext || window.webkitAudioContext;
+    if (!bellAudio) bellAudio=new Audio();
+    await bellAudio.resume();
+    const c=previewChoice();
+    if (!job.running && (c.list===YEAR || c.chimesOnly)) chooseShow(ui.sel.value);
+  } catch(e) {
+    previewUI.sound.checked=false;
+    ui.act.textContent='Audio no disponible. Las campanadas se verán igualmente.';
+    log(ui.act.textContent);
+  }
+}
+function ring() {
+  if (!previewUI.sound.checked || !bellAudio || bellAudio.state!=='running') return;
+  try {
+    const t=bellAudio.currentTime;
+    for (const [freq,level,decay] of [[196,.085,2.4],[392,.13,2.3],[466,.046,1.5],[784,.051,1.2],[1063,.029,.68],[1610,.016,.32]]) {
+      const o=bellAudio.createOscillator(), g=bellAudio.createGain();
+      o.frequency.value=freq;
+      g.gain.setValueAtTime(0,t);
+      g.gain.linearRampToValueAtTime(level,t+.009);
+      g.gain.exponentialRampToValueAtTime(.0001,t+decay);
+      o.connect(g); g.connect(bellAudio.destination);
+      o.onended=()=>{o.disconnect(); g.disconnect();};
+      o.start(t); o.stop(t+decay+.02);
+    }
+  } catch(e) { log('El móvil no ha podido reproducir el sonido.'); }
+}
+previewUI.sound.addEventListener('change',enableSound);
+
 function previewChoice() { return CHOICES[+ui.sel.value]; }
 function previewFrames() {
   if (pvScene !== null) return pvScene;
@@ -537,29 +687,44 @@ function previewFrames() {
 }
 function previewState() {
   const c=previewChoice();
-  for (const [btn,playlist] of [[previewUI.mix,SCENES],[previewUI.jokes,JOKES]]) {
+  for (const [btn,playlist] of [[previewUI.mix,SCENES],[previewUI.jokes,JOKES],[previewUI.year,YEAR]]) {
     btn.disabled=job.running;
     btn.setAttribute('aria-pressed',String(c.list===playlist));
   }
   ui.sel.disabled=job.running;
-  previewUI.nav.hidden=!c.list || job.running;
+  previewUI.nav.hidden=!c.list || c.list.length<2 || job.running;
   previewUI.fast.disabled=job.running;
+  $('onceNote').hidden=!c.once;
 }
-function previewLoop() {
+function locate(list,frameIndex) {
+  let start=0;
+  for (let i=0;i<list.length;i++) {
+    if(frameIndex<start+list[i].idx.length) return {section:i,offset:frameIndex-start,start};
+    start+=list[i].idx.length;
+  }
+  return {section:0,offset:0,start:0};
+}
+function previewLoop(quiet=false) {
   clearTimeout(pvTimer);
   const c=previewChoice(), fr=previewFrames();
-  pvI %= fr.length;
+  pvI%=fr.length;
   const many=c.list && pvScene===null;
-  const section=many ? Math.floor(pvI/8) : -1;
-  const title=many ? c.list[section].name :
-    (pvScene!==null && c.list ? c.list.find(s=>s.idx===pvScene).name : c.label || c.name);
-  previewUI.title.textContent=title;
+  const pos=many?locate(c.list,pvI):{offset:pvI};
+  const scene=many ? c.list[pos.section] : (c.list && c.list.find(s=>s.idx===pvScene));
+  const count=scene ? scene.idx.length : fr.length;
+  previewUI.title.textContent=scene ? scene.name : c.label || c.name;
   draw(FRAMES[fr[pvI]]);
-  const position=many ? 'Escena '+(section+1)+' de '+c.list.length+' · ' : '';
-  ui.finfo.textContent=fr.length===1 ? 'Vista previa' : position+'Imagen '+((pvI%8)+1)+' de 8';
+  const position=many && c.list.length>1 ? 'Escena '+(pos.section+1)+' de '+c.list.length+' · ' : '';
+  const chime=scene && scene.bells;
+  ui.finfo.textContent=fr.length===1 ? 'Vista previa' : position+(chime?'Campanada ':'Imagen ')+(pos.offset+1)+' de '+count;
+  if (chime && !job.running && !quiet) ring();
   if (fr.length===1) return;
-  pvI=(pvI+1)%fr.length;
-  const ms=previewUI.fast.checked && !job.running ? 460 : Math.max(120,frameMs());
+  if (many && c.once && pvI===fr.length-1) {
+    if (chime) { pvI=0; return; }
+    pvI=pos.start; // El cierre manual se queda en FELIZ 2027.
+  } else pvI=(pvI+1)%fr.length;
+  const quick=previewUI.fast.checked && !job.running;
+  const ms=chime ? (quick?970:3500) : (quick?460:Math.max(120,frameMs()));
   pvTimer=setTimeout(previewLoop,ms);
 }
 function chooseShow(value) {
@@ -568,21 +733,24 @@ function chooseShow(value) {
   previewState(); previewLoop();
 }
 function skipScene(by) {
-  const list=previewChoice().list;
+  const c=previewChoice(), list=c.list;
   if (!list || job.running) return;
-  const current=Math.floor((pvI+8*list.length-1)%(8*list.length)/8);
-  pvI=8*((current+by+list.length)%list.length);
+  const current=pvScene ? list.findIndex(s=>s.idx===pvScene) : locate(list,(pvI+c.reel.length-1)%c.reel.length).section;
+  const next=(current+by+list.length)%list.length;
+  pvScene=null;
+  pvI=list.slice(0,next).reduce((n,s)=>n+s.idx.length,0);
   previewLoop();
 }
 ui.sel.addEventListener('change',()=>chooseShow(ui.sel.value));
 previewUI.jokes.addEventListener('click',()=>chooseShow(1));
 previewUI.mix.addEventListener('click',()=>chooseShow(0));
+previewUI.year.addEventListener('click',()=>chooseShow(2));
 previewUI.prev.addEventListener('click',()=>skipScene(-1));
 previewUI.next.addEventListener('click',()=>skipScene(1));
 previewUI.fast.addEventListener('change',()=>{
   if (!job.running) {
     const n=previewFrames().length;
-    pvI=(pvI+n-1)%n; previewLoop();
+    pvI=(pvI+n-1)%n; previewLoop(true);
   }
 });
 
@@ -770,6 +938,7 @@ async function sendAnim(name, idx, tk) {
   ui.act.textContent = 'Enviando «' + name + '» (unos ' + secs + ' s)…';
   log('Enviando «' + name + '»: ' + idx.length + ' imágenes, ' + seq.length + ' envíos, el mayor de ' + Math.max.apply(null, seq.map(s => s[0].length)) + ' bytes.');
   await sendSeq(seq, tk, progress);
+  if (tk!==job.token) throw new Error('cancelado');
   progress(null); log('«' + name + '» enviada.');
   pvScene = idx; pvI = 0; previewLoop();
 }
@@ -789,7 +958,10 @@ async function run(fn) {
     const cancelled = /cancelado/.test(String(e && e.message));
     if (!cancelled) { log('Fallo al enviar: ' + errText(e)); ui.act.textContent = 'Fallo al enviar. Mira el registro.'; }
   }
-  if (tk === job.token) { job.running = false; progress(null); setStatus(); }
+  if (tk === job.token) {
+    if (job.show) { job.show=false; keepAwake(false); }
+    job.running=false; progress(null); setStatus();
+  }
 }
 /* Horario: ¿toca estar encendida ahora? */
 function mins(v) { const m = /^(\d+):(\d+)/.exec(v || ''); return m ? (+m[1]) * 60 + (+m[2]) : null; }
@@ -823,35 +995,81 @@ function play() {
     ui.act.textContent = 'Grabado en la cortina (' + c.frames.length + ' imágenes). Sigue sola aunque cierres la página.';
   });
   return run(async tk => {
-    const list = c.list;
-    log(c.label + ' en marcha.' + (ui.sch.checked ? ' Horario: de ' + ui.ton.value + ' a ' + ui.toff.value + '.' : ''));
-    job.show = true; keepAwake(true);
-    let asleep = false, i = 0;
+    const list=c.list;
+    // «Final 2027» y las campanadas sueltas funcionan como envíos manuales.
+    const active=()=>c.once || activeNow();
+    log(c.label+' en marcha.'+(!c.once && ui.sch.checked ? ' Horario de '+ui.ton.value+' a '+ui.toff.value+'.' : ''));
+    job.show=true; keepAwake(true);
+    let asleep=false, i=0, strike=0;
+    clearTimeout(pvTimer);
+    pvScene=null;
+    if (!c.chimesOnly) {
+      previewUI.title.textContent=list[0].name;
+      ui.finfo.textContent='Preparando el envío…';
+      draw(FRAMES[list[0].idx[0]]);
+    }
+    const check=()=>{if (tk!==job.token) throw new Error('cancelado');};
     for (;;) {
-      if (tk !== job.token) throw new Error('cancelado');
-      await waitConnected(tk);
+      check();
+      await waitConnected(tk); check();
+      const scene=list[i];
       try {
-        if (!activeNow()) {
-          if (!asleep) { await curtainOff(tk); asleep = true; pvScene = null; clearTimeout(pvTimer); draw(BLACK); previewUI.title.textContent='Apagada por horario'; ui.finfo.textContent=''; }
-          ui.act.textContent = 'Apagada por horario. Se encenderá a las ' + ui.ton.value + '.';
+        if (!active()) {
+          if (!asleep) {
+            await curtainOff(tk); check(); asleep=true;
+            pvScene=null; clearTimeout(pvTimer); draw(BLACK);
+            previewUI.title.textContent='Apagada por horario'; ui.finfo.textContent='';
+          }
+          ui.act.textContent='Apagada por horario. Se encenderá a las '+ui.ton.value+'.';
           await sleep(20000); continue;
         }
-        if (asleep) { await curtainOn(tk); asleep = false; i = 0; }
-        await sendScene(list[i], tk);
-      } catch (e) {
-        if (/cancelado/.test(String(e && e.message))) throw e;
-        log('Fallo en el envío: ' + errText(e) + '. Se reintenta.'); progress(null); asleep = false; await sleep(3000); continue;
+        if (asleep) { await curtainOn(tk); asleep=false; i=0; strike=0; continue; }
+        if (scene.bells) {
+          clearTimeout(pvTimer);
+          // Cada toque se confirma antes de pasar al siguiente. Al reconectar
+          // se reintenta solo el número que estaba pendiente.
+          while (strike<scene.idx.length && active()) {
+            check(); await waitConnected(tk); check();
+            if (!active()) break;
+            const pic=FRAMES[scene.idx[strike]];
+            const label='Campanada '+(strike+1)+' de '+scene.idx.length;
+            ui.act.textContent='Preparando '+label.toLowerCase()+'…';
+            await sendSeq(stillSequence(pic,opts()),tk,progress); check();
+            progress(null);
+            if (!active()) break;
+            pvScene=scene.idx; pvI=strike+1;
+            draw(pic); previewUI.title.textContent=scene.name; ui.finfo.textContent=label;
+            ui.act.textContent=label; log(label); ring(); strike++;
+            await sleep(strike===scene.idx.length?1500:700);
+          }
+          check();
+          if (!active()) continue;
+          strike=0;
+        } else {
+          await sendScene(scene,tk); check();
+        }
+      } catch(e) {
+        check();
+        log('Fallo en el envío: '+errText(e)+'. Se reintenta.');
+        progress(null); asleep=false; await sleep(3000); continue;
       }
-      for (let s = +ui.hold.value; s > 0 && activeNow(); s--) {
-        if (tk !== job.token) throw new Error('cancelado');
-        ui.act.textContent = 'En la cortina: escena ' + (i + 1) + ' de ' + list.length + ' · ' + list[i].name + ' (siguiente en ' + s + ' s)';
-        await sleep(1000);
+      if (c.once && i===list.length-1) {
+        ui.act.textContent=c.chimesOnly?'Doce campanadas completadas.':'Final completado. FELIZ 2027 se queda en la cortina.';
+        log(ui.act.textContent);
+        return;
       }
-      i = (i + 1) % list.length;
+      if (!scene.bells) {
+        for(let s=+ui.hold.value; s>0 && active(); s--) {
+          check();
+          ui.act.textContent='En la cortina: escena '+(i+1)+' de '+list.length+' · '+scene.name+' (siguiente en '+s+' s)';
+          await sleep(1000);
+        }
+      }
+      i=(i+1)%list.length;
     }
   });
 }
-function stop() { job.token++; job.running = false; job.show = false; keepAwake(false); progress(null); pvScene = null; ui.act.textContent = 'Parado. La cortina se queda con lo último que recibió.'; setStatus(); pvI = 0; previewLoop(); log('Parado.'); }
+function stop() { job.token++; job.running = false; job.show = false; keepAwake(false); progress(null); pvScene = null; ui.act.textContent = 'Parado. La cortina se queda con lo último que recibió.'; setStatus(); pvI = 0; previewLoop(true); if (previewChoice().chimesOnly) clearTimeout(pvTimer); log('Parado.'); }
 function testCorners() {
   const pic = new Uint8Array(N).fill(OFF);
   const put = (x, y, c) => { for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) pic[(y + dy) * W + x + dx] = c; };
@@ -868,10 +1086,13 @@ ui.bPlay.addEventListener('click', play);
 ui.bStop.addEventListener('click', stop);
 ui.bTest.addEventListener('click', testCorners);
 ui.bCopy.addEventListener('click', async () => { try { await navigator.clipboard.writeText(ui.log.value); } catch (e) { ui.log.select(); document.execCommand('copy'); } });
-log('Versión 14 lista. Bluetooth web ' + (navigator.bluetooth ? 'disponible' : 'no detectado todavía') + '. Pulsa «Conectar cortina».');
+log('Versión 15 lista. Bluetooth web ' + (navigator.bluetooth ? 'disponible' : 'no detectado todavía') + '. Pulsa «Conectar cortina».');
 setStatus('sin conectar', 'bad');
-chooseShow(location.hash === '#bromas' ? 1 : 0);
-window.addEventListener('hashchange',()=>chooseShow(location.hash === '#bromas' ? 1 : 0));
+function fromLink() {
+  chooseShow(location.hash === '#2027' ? 2 : location.hash === '#bromas' ? 1 : 0);
+}
+fromLink();
+window.addEventListener('hashchange',fromLink);
 </script>
 </body>
 </html>
